@@ -885,7 +885,13 @@ body.reading-mode .report-toggle-head{display:inline-flex!important}
 .assistant-typing i{width:6px;height:6px;border-radius:50%;background:var(--mute);animation:assistantDot 1s infinite ease-in-out}
 .assistant-typing i:nth-child(2){animation-delay:.15s}.assistant-typing i:nth-child(3){animation-delay:.3s}
 @keyframes assistantDot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
-.assistant-quick{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 14px}
+.assistant-quick-wrap{padding:0 18px 12px}
+.assistant-quick-toggle{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--card),#777 4%);color:var(--mute);font-size:.77rem;cursor:pointer;transition:background .18s ease,color .18s ease,border-color .18s ease}
+.assistant-quick-toggle:hover{color:var(--ink);border-color:var(--acc)}
+.assistant-quick-toggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+.assistant-quick-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.assistant-quick{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 0}
+.assistant-quick[hidden]{display:none!important}
 .assistant-quick button{padding:8px 11px;font-size:.78rem;border-radius:999px;background:transparent;color:var(--mute)}
 .assistant-quick button:hover{color:var(--ink)}
 .assistant-composer{display:flex;align-items:flex-end;gap:9px;padding:13px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--card),#000 5%)}
@@ -901,7 +907,7 @@ body.reading-mode .report-toggle-head{display:inline-flex!important}
 :root[data-style="monochrome"][data-theme="light"] .assistant-mark{background:linear-gradient(145deg,#e1e1e5,#c6c6cc);color:#242429;border-color:#b8b8c0}
 :root[data-style="monochrome"][data-theme="light"] .assistant-send{background:linear-gradient(145deg,#55555d,#303036);color:#fff}
 @media(max-width:600px){
- .assistant-page{gap:13px}.assistant-hero{border-radius:19px;padding:18px}.assistant-chat{max-height:66vh;min-height:340px;border-radius:18px}.assistant-messages{padding:13px}.assistant-message{max-width:96%}.assistant-quick{padding:0 13px 12px}.assistant-composer{padding:10px}.assistant-privacy{padding:0 13px 11px}.assistant-send{width:44px;flex-basis:44px}
+ .assistant-page{gap:13px}.assistant-hero{border-radius:19px;padding:18px}.assistant-chat{max-height:66vh;min-height:340px;border-radius:18px}.assistant-messages{padding:13px}.assistant-message{max-width:96%}.assistant-quick-wrap{padding:0 13px 11px}.assistant-quick{padding-top:9px}.assistant-composer{padding:10px}.assistant-privacy{padding:0 13px 11px}.assistant-send{width:44px;flex-basis:44px}
 }
 @media(prefers-reduced-motion:reduce){.assistant-typing i{animation:none}.assistant-messages{scroll-behavior:auto}}
 
@@ -1705,13 +1711,30 @@ function renderAssistantView(main){
   const chat=el('section',{className:'assistant-chat'});
   const messageList=el('div',{className:'assistant-messages','aria-live':'polite'});
   drawAssistantMessages(messageList);
-  const quick=el('div',{className:'assistant-quick'});
+  const quick=el('div',{className:'assistant-quick',id:'assistantQuickPrompts'});
   [
     'Что означает эскалация?',
     'Чем отличаются мут и бан?',
     'Какие обязанности у модератора?',
     'Как подать апелляцию?'
   ].forEach(q=>quick.append(btn(q,()=>{const field=$('#assistantInput');if(field){field.value=q;field.focus()}},'assistant-quick-prompt')));
+  const assistantPromptsKey='rules-tg-assistant-prompts-collapsed-v1';
+  let promptsPreference=store.get(assistantPromptsKey);
+  // На телефоне примеры изначально свёрнуты, чтобы не занимать место над перепиской.
+  let promptsCollapsed=promptsPreference===null?window.matchMedia('(max-width: 600px)').matches:promptsPreference==='1';
+  const quickToggle=el('button',{type:'button',className:'assistant-quick-toggle'},'Показать подсказки',assistantSvg(['m6 9 6 6 6-6']));
+  quickToggle.setAttribute('aria-controls','assistantQuickPrompts');
+  function setAssistantPromptsCollapsed(collapsed,save=true){
+    promptsCollapsed=!!collapsed;
+    quick.hidden=promptsCollapsed;
+    quickToggle.textContent=promptsCollapsed?'Показать подсказки':'Скрыть подсказки';
+    quickToggle.append(assistantSvg(['m6 9 6 6 6-6']));
+    quickToggle.setAttribute('aria-expanded',String(!promptsCollapsed));
+    if(save)store.set(assistantPromptsKey,promptsCollapsed?'1':'0');
+  }
+  quickToggle.addEventListener('click',()=>setAssistantPromptsCollapsed(!promptsCollapsed));
+  setAssistantPromptsCollapsed(promptsCollapsed,false);
+  const quickWrap=el('div',{className:'assistant-quick-wrap'},quickToggle,quick);
   const input=el('textarea',{id:'assistantInput',rows:1,placeholder:'Напиши вопрос по правилам…','aria-label':'Вопрос помощнику',maxLength:1200});
   input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,120)+'px'});
   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAssistantQuestion(input.value)}});
@@ -1723,7 +1746,7 @@ function renderAssistantView(main){
   const form=el('form',{className:'assistant-composer'});
   form.addEventListener('submit',event=>{event.preventDefault();sendAssistantQuestion(input.value)});
   form.append(input,send);
-  chat.append(el('div',{className:'assistant-chat-head'},el('strong',{textContent:'Вопросы по правилам'}),el('span',{textContent:'Объяснения простыми словами'})),messageList,quick,form,el('p',{className:'assistant-privacy',textContent:'Работает прямо на сайте: вопросы не отправляются на внешний сервер. Ответ собирается из опубликованных текстов сайта; если подходящий пункт не найден, помощник сообщит об этом.'}));
+  chat.append(el('div',{className:'assistant-chat-head'},el('strong',{textContent:'Вопросы по правилам'}),el('span',{textContent:'Объяснения простыми словами'})),messageList,quickWrap,form,el('p',{className:'assistant-privacy',textContent:'Работает прямо на сайте: вопросы не отправляются на внешний сервер. Ответ собирается из опубликованных текстов сайта; если подходящий пункт не найден, помощник сообщит об этом.'}));
   page.append(hero,chat);main.append(page);
 }
 function sendAssistantQuestion(rawQuestion){
